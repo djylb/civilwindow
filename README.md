@@ -35,7 +35,9 @@ func main() {
 
 Windows form a union. Times use exactly `HH:MM`, start inclusive and end exclusive. An empty weekday list applies every day. Use two windows for an overnight shift, ending the first at `24:00` and starting the second at `00:00` on the following weekday. Optional inclusive date bounds apply to the entire schedule. Each exception replaces one civil day, and an empty replacement closes it.
 
-Both occurrences of a repeated wall minute share membership. Skipped minutes have no corresponding instant. `NextBoundary` returns the first actual change strictly after the query, in UTC, with a boolean indicating whether a change exists. `NextCandidate` also visits potential cuts such as offset changes. `NextChange` searches several calendars and explicit instants using a caller-supplied predicate for a combined state. Supply a search horizon for custom future time-zone rules.
+Both occurrences of a repeated wall minute share membership. Skipped minutes have no corresponding instant. `NextBoundary` returns the first actual change strictly after the query, in UTC, with a boolean indicating whether a change exists. `NextCandidate` also visits potential cuts such as offset changes, for callers that merge several cut sources cheaply. `NextChange(at, ChangeQuery{...})` searches several calendars and explicit instants using a caller-supplied `Changed` predicate for a combined state. Set `ChangeQuery.Through` as a search horizon for custom future time-zone rules.
+
+`ParseClock` parses one `HH:MM` value into its offset from midnight. `TimeWindow.Bounds` validates a single window and returns its weekday set and interval as `time.Duration` offsets.
 
 ## Periods
 
@@ -43,4 +45,6 @@ Both occurrences of a repeated wall minute share membership. Skipped minutes hav
 
 A zero recurrence represents UTC days. Cycles support `Day`, `Week` and `Month`. The default step is one. An explicit local anchor is required for larger steps. Default anchors are midnight on January 1, 1970 for days and months, and Monday, January 5 for weeks. Periods extend in both directions from the anchor.
 
-`ResolveMinute`, `CivilDay` and `CalendarDay` use the same transition rules for individual minutes and date boundaries. Configuration errors are available via `errors.AsType[civilwindow.Errors](err)`. Each entry gives a field path and a diagnostic message.
+`ResolveMinute`, `CivilDay` and `AddDays` use the same transition rules for individual minutes and date boundaries. `MinuteLayout` is the anchor layout, `YYYY-MM-DD HH:MM`.
+
+Every configuration error matches `errors.Is(err, civilwindow.ErrInvalid)`. `Compile` and `NewRecurrence` return `civilwindow.Errors`, available via `errors.AsType[civilwindow.Errors](err)`; each `FieldError` gives a field path and a diagnostic message.

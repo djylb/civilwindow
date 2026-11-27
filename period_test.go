@@ -103,7 +103,7 @@ func TestPeriodValidation(t *testing.T) {
 func TestCivilDay(t *testing.T) {
 	loc := zone(t, "America/Sao_Paulo")
 	a := CivilDay(2018, time.November, 4, loc)
-	b := CalendarDay(a, 1)
+	b := AddDays(a, 1)
 	if a.Hour() != 1 || b.Hour() != 0 || b.Sub(a) != 23*time.Hour {
 		t.Fatal(a, b)
 	}

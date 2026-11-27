@@ -83,16 +83,27 @@ func (c Calendar) NextBoundary(at time.Time) (time.Time, bool) {
 	return nextChange([]Calendar{c}, nil, at, instant{}, func(t time.Time) bool { return c.Contains(t) != active })
 }
 
-// NextChange finds the first change of a combined state in (at, through].
-// changed must report whether the state differs from its initial value. The
-// state may depend on membership in the calendars and on crossing any of
-// the supplied instants. The horizon makes the search finite even for
-// calendars in different locations with indefinitely recurring zone rules.
-// A zero through scans all dated events. For mixed zones it also scans a
-// Gregorian cycle after the last event (at least through 2500 for historical
-// IANA transitions). Supply an explicit horizon for custom future zone rules.
-func NextChange(calendars []Calendar, instants []time.Time, at, through time.Time, changed func(time.Time) bool) (time.Time, bool) {
-	return nextChange(calendars, instants, at, instant{through, !through.IsZero()}, changed)
+// ChangeQuery describes a combined state for NextChange.
+type ChangeQuery struct {
+	// Calendars and Instants are the inputs the state depends on: membership
+	// in each calendar and whether each instant has been crossed.
+	Calendars []Calendar
+	Instants  []time.Time
+	// Through ends the search inclusively. The horizon makes the search
+	// finite even for calendars in different locations with indefinitely
+	// recurring zone rules. Zero scans all dated events; for mixed zones it
+	// also scans a Gregorian cycle after the last event (at least through 2500
+	// for historical IANA transitions). Set it for custom future zone rules.
+	Through time.Time
+	// Changed reports whether the state at an instant differs from its
+	// value at the start of the search. It is required.
+	Changed func(time.Time) bool
+}
+
+// NextChange finds the first change of the combined state q describes in
+// (at, q.Through]. ok is false when no change exists in that range.
+func NextChange(at time.Time, q ChangeQuery) (time.Time, bool) {
+	return nextChange(q.Calendars, q.Instants, at, instant{q.Through, !q.Through.IsZero()}, q.Changed)
 }
 
 func mixedLocations(calendars []Calendar) bool {

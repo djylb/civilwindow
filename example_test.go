@@ -33,3 +33,24 @@ func ExampleRecurrence_Bounds() {
 	fmt.Println(start.Format(time.RFC3339), end.Format(time.RFC3339))
 	// Output: 2024-02-29T09:30:00Z 2024-03-31T09:30:00Z
 }
+
+func ExampleNextChange() {
+	open, err := civilwindow.Compile(civilwindow.Schedule{
+		Weekly: []civilwindow.TimeWindow{{From: "09:00", To: "17:00"}},
+	}, nil)
+	if err != nil {
+		panic(err)
+	}
+	start := time.Date(2024, 1, 1, 8, 0, 0, 0, time.UTC)
+	deadline := time.Date(2024, 1, 1, 12, 0, 0, 0, time.UTC)
+	// The state is "open and before the deadline".
+	state := func(t time.Time) bool { return open.Contains(t) && t.Before(deadline) }
+	initial := state(start)
+	next, ok := civilwindow.NextChange(start, civilwindow.ChangeQuery{
+		Calendars: []civilwindow.Calendar{open},
+		Instants:  []time.Time{deadline},
+		Changed:   func(t time.Time) bool { return state(t) != initial },
+	})
+	fmt.Println(ok, next.Format(time.RFC3339))
+	// Output: true 2024-01-01T09:00:00Z
+}

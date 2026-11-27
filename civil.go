@@ -2,9 +2,14 @@
 package civilwindow
 
 import (
+	"errors"
 	"strings"
 	"time"
 )
+
+// ErrInvalid reports an invalid configuration value. FieldError and Errors
+// match it with errors.Is.
+var ErrInvalid = errors.New("civilwindow: invalid configuration")
 
 // FieldError describes one invalid configuration field. Path uses dotted
 // field names and zero-based array subscripts.
@@ -13,11 +18,17 @@ type FieldError struct {
 	Message string
 }
 
+func (f FieldError) Error() string { return "civilwindow: " + f.Path + ": " + f.Message }
+
+// Is reports whether target is ErrInvalid.
+func (FieldError) Is(target error) bool { return target == ErrInvalid }
+
 // Errors contains the field errors in configuration order.
 type Errors []FieldError
 
 func (e Errors) Error() string {
 	var s strings.Builder
+	s.WriteString("civilwindow: ")
 	for i, f := range e {
 		if i != 0 {
 			s.WriteString("; ")
@@ -28,6 +39,9 @@ func (e Errors) Error() string {
 	}
 	return s.String()
 }
+
+// Is reports whether target is ErrInvalid.
+func (Errors) Is(target error) bool { return target == ErrInvalid }
 
 func location(loc *time.Location) *time.Location {
 	if loc == nil {
@@ -90,8 +104,9 @@ func CivilDay(year int, month time.Month, date int, loc *time.Location) time.Tim
 	return ResolveMinute(time.Date(year, month, date, 0, 0, 0, 0, time.UTC), loc)
 }
 
-// CalendarDay returns the start of the local date days away from t.
-func CalendarDay(t time.Time, days int) time.Time {
+// AddDays returns the first instant of the local date days away from t's
+// date, in t's location.
+func AddDays(t time.Time, days int) time.Time {
 	y, m, d := t.Date()
 	return CivilDay(y, m, d+days, t.Location())
 }

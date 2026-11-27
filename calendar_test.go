@@ -3,6 +3,7 @@ package civilwindow
 import (
 	"errors"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -113,9 +114,24 @@ func TestConfigurationErrors(t *testing.T) {
 		t.Fatal("inverted range")
 	}
 	for _, s := range []string{"2:03", "+1:00", "00:-0", "00:60", "24:01", "25:00", "00:0a"} {
-		if _, ok := ParseHHMM(s); ok {
-			t.Fatal(s)
+		if _, err := ParseClock(s); !errors.Is(err, ErrInvalid) {
+			t.Fatal(s, err)
 		}
+	}
+	if d, err := ParseClock("24:00"); err != nil || d != 24*time.Hour {
+		t.Fatal(d, err)
+	}
+	if !errors.Is(err, ErrInvalid) || !strings.HasPrefix(err.Error(), "civilwindow: ") {
+		t.Fatal(err)
+	}
+	b, err := TimeWindow{Days: []Weekday{"tue", "sun"}, From: "09:30", To: "24:00"}.Bounds()
+	if err != nil || b != (WindowBounds{Days: 1<<1 | 1<<6, From: 9*time.Hour + 30*time.Minute, To: 24 * time.Hour}) {
+		t.Fatal(b, err)
+	}
+	if _, err := (TimeWindow{From: "10:00", To: "09:00"}).Bounds(); !errors.Is(err, ErrInvalid) {
+		t.Fatal(err)
+	} else if f, ok := errors.AsType[FieldError](err); !ok || f.Path != "to" {
+		t.Fatal(err)
 	}
 	var d Weekday
 	if d.UnmarshalText([]byte(monday)) != nil || d.UnmarshalText([]byte("bad")) == nil || d != monday {
@@ -169,16 +185,16 @@ func TestCombinedState(t *testing.T) {
 	start := stamp(t, "2026-01-01T00:00:00Z")
 	want := stamp(t, "2026-03-08T11:30:00Z")
 	cs := []Calendar{a, b}
-	if t0, ok := NextChange(cs, nil, start, want.Add(-1), both); ok {
+	if t0, ok := NextChange(start, ChangeQuery{Calendars: cs, Through: want.Add(-1), Changed: both}); ok {
 		t.Fatal(t0)
 	}
-	if t0, ok := NextChange(cs, nil, start, want, both); !ok || !t0.Equal(want) {
+	if t0, ok := NextChange(start, ChangeQuery{Calendars: cs, Through: want, Changed: both}); !ok || !t0.Equal(want) {
 		t.Fatal(t0)
 	}
-	if t0, ok := NextChange(cs, nil, start, time.Time{}, both); !ok || !t0.Equal(want) {
+	if t0, ok := NextChange(start, ChangeQuery{Calendars: cs, Changed: both}); !ok || !t0.Equal(want) {
 		t.Fatal(t0)
 	}
-	if t0, ok := NextChange(nil, []time.Time{want}, start, time.Time{}, func(at time.Time) bool { return !at.Before(want) }); !ok || !t0.Equal(want) {
+	if t0, ok := NextChange(start, ChangeQuery{Instants: []time.Time{want}, Changed: func(at time.Time) bool { return !at.Before(want) }}); !ok || !t0.Equal(want) {
 		t.Fatal(t0)
 	}
 }

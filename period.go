@@ -10,9 +10,10 @@ const (
 	Day   Unit = "day"
 	Week  Unit = "week"
 	Month Unit = "month"
-	// MinuteLayout is the layout for a local date and minute.
-	MinuteLayout = "2006-01-02 15:04"
 )
+
+// MinuteLayout is the layout for a local date and minute.
+const MinuteLayout = "2006-01-02 15:04"
 
 // Cycle describes an anchored period. Empty Unit means Day and zero Every
 // means one. Multi-unit periods require an explicit Anchor in MinuteLayout.

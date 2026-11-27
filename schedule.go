@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math"
 	"slices"
+	"strings"
 	"time"
 )
 
@@ -33,8 +34,17 @@ type TimeWindow struct {
 	To   string    `json:"to"`
 }
 
-// ParseHHMM parses exactly HH:MM, from 00:00 through 24:00.
-func ParseHHMM(s string) (int, bool) {
+// ParseClock parses exactly HH:MM, from 00:00 through 24:00, and returns
+// the offset from local midnight. A malformed value matches ErrInvalid.
+func ParseClock(s string) (time.Duration, error) {
+	m, ok := parseMinutes(s)
+	if !ok {
+		return 0, fmt.Errorf("%w: clock %q, want HH:MM from 00:00 through 24:00", ErrInvalid, s)
+	}
+	return time.Duration(m) * time.Minute, nil
+}
+
+func parseMinutes(s string) (int, bool) {
 	if len(s) != 5 || s[2] != ':' {
 		return 0, false
 	}
@@ -52,26 +62,45 @@ func ParseHHMM(s string) (int, bool) {
 	return h*minutesPerHour + m, true
 }
 
-// Bounds returns the weekday mask (bit zero is Monday, zero selects every
-// day) and the half-open interval in minutes. Malformed windows return ok=false.
-func (w TimeWindow) Bounds() (uint64, int, int, bool) {
-	days, interval, reason := w.parse()
-	return days, interval.from, interval.to, reason == ""
+// WeekdayMask is a set of weekdays. Bit zero is Monday and bit six is
+// Sunday. The empty mask in WindowBounds selects every day.
+type WeekdayMask uint8
+
+// WindowBounds is a validated TimeWindow. From and To are offsets from
+// local midnight with From < To.
+type WindowBounds struct {
+	Days     WeekdayMask
+	From, To time.Duration
 }
 
-func (w TimeWindow) parse() (uint64, span, string) {
-	from, ok := ParseHHMM(w.From)
+// Bounds validates w and returns its weekday set and half-open interval.
+// A malformed window returns a FieldError naming the offending field.
+func (w TimeWindow) Bounds() (WindowBounds, error) {
+	days, interval, reason := w.parse()
+	if reason != "" {
+		return WindowBounds{}, FieldError{reasonField(reason), reason}
+	}
+	return WindowBounds{days, time.Duration(interval.from) * time.Minute, time.Duration(interval.to) * time.Minute}, nil
+}
+
+func reasonField(reason string) string {
+	field, _, _ := strings.Cut(reason, " ")
+	return field
+}
+
+func (w TimeWindow) parse() (WeekdayMask, span, string) {
+	from, ok := parseMinutes(w.From)
 	if !ok || from == 24*minutesPerHour {
 		return 0, span{}, "from must be HH:MM between 00:00 and 23:59"
 	}
-	to, ok := ParseHHMM(w.To)
+	to, ok := parseMinutes(w.To)
 	if !ok {
 		return 0, span{}, "to must be HH:MM between 00:00 and 24:00"
 	}
 	if from >= to {
 		return 0, span{}, "to must be later than from"
 	}
-	var days uint64
+	var days WeekdayMask
 	for _, d := range w.Days {
 		i := d.index()
 		if i < 0 {
