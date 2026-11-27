@@ -1,1 +1,46 @@
 # civilwindow
+
+Evaluate opening hours and billing periods in a chosen time zone. The package uses only the Go standard library.
+
+```go
+package main
+
+import (
+    "fmt"
+    "time"
+
+    "github.com/djylb/civilwindow"
+)
+
+func main() {
+    plan, err := civilwindow.Compile(civilwindow.Schedule{
+        Weekly: []civilwindow.TimeWindow{
+            {Days: []civilwindow.Weekday{"mon", "fri"}, From: "09:00", To: "17:00"},
+        },
+        Exceptions: []civilwindow.DateException{{Date: "2024-01-01"}},
+    }, time.UTC)
+    if err != nil {
+        panic(err)
+    }
+    at := time.Date(2024, 1, 1, 12, 0, 0, 0, time.UTC)
+    next, ok := plan.NextBoundary(at)
+    fmt.Println(plan.Contains(at), ok, next.Format(time.RFC3339))
+    // false true 2024-01-05T09:00:00Z
+}
+```
+
+## Schedules
+
+`Compile` takes a snapshot. Queries run synchronously. Readers can share a compiled calendar across goroutines, and the caller can edit the original schedule after compilation. A zero calendar is closed. A nil location selects UTC. Pass a location from `time.LoadLocation`, `time.LoadLocationFromTZData`, or `time.FixedZone` to choose the rules. Applications on systems without zone files can import `time/tzdata`. Use `Calendar.In` to evaluate the same plan in another zone.
+
+Windows form a union. Times use exactly `HH:MM`, start inclusive and end exclusive. An empty weekday list applies every day. Use two windows for an overnight shift, ending the first at `24:00` and starting the second at `00:00` on the following weekday. Optional inclusive date bounds apply to the entire schedule. Each exception replaces one civil day, and an empty replacement closes it.
+
+Both occurrences of a repeated wall minute share membership. Skipped minutes have no corresponding instant. `NextBoundary` returns the first actual change strictly after the query, in UTC, with a boolean indicating whether a change exists. `NextCandidate` also visits potential cuts such as offset changes. `NextChange` searches several calendars and explicit instants using a caller-supplied predicate for a combined state. Supply a search horizon for custom future time-zone rules.
+
+## Periods
+
+`NewRecurrence(Cycle{Unit: Month, Anchor: "2024-01-31 09:30"}, loc)` defines a monthly period. `Bounds(t)` returns the neighboring UTC instants with `start <= t < end`. Each short month clamps the original day to its last day. March returns to the January anchor day. A skipped anchor resolves to the transition, and a repeated anchor uses its first occurrence.
+
+A zero recurrence represents UTC days. Cycles support `Day`, `Week` and `Month`. The default step is one. An explicit local anchor is required for larger steps. Default anchors are midnight on January 1, 1970 for days and months, and Monday, January 5 for weeks. Periods extend in both directions from the anchor.
+
+`ResolveMinute`, `CivilDay` and `CalendarDay` use the same transition rules for individual minutes and date boundaries. Configuration errors are available via `errors.AsType[civilwindow.Errors](err)`. Each entry gives a field path and a diagnostic message.
