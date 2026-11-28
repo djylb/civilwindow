@@ -134,13 +134,20 @@ func TestConfigurationErrors(t *testing.T) {
 	} else if f, ok := errors.AsType[FieldError](err); !ok || f.Path != "to" {
 		t.Fatal(err)
 	}
-	var d Weekday
-	if err := d.UnmarshalText([]byte(monday)); err != nil || d != monday {
+	if d, err := unmarshalWeekday("", monday); err != nil || d != monday {
 		t.Fatal(d, err)
 	}
-	if err := d.UnmarshalText([]byte("bad")); err == nil || d != monday {
+	// A rejected name leaves the previous value in place.
+	if d, err := unmarshalWeekday(monday, "bad"); err == nil || d != monday {
 		t.Fatal(d, err)
 	}
+}
+
+// unmarshalWeekday decodes text into a copy of start and returns the result.
+func unmarshalWeekday(start Weekday, text string) (Weekday, error) {
+	d := start
+	err := d.UnmarshalText([]byte(text))
+	return d, err
 }
 
 func TestSnapshotAndConcurrentReads(t *testing.T) {
