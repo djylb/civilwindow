@@ -12,8 +12,10 @@ import (
 // Weekday is a lowercase three-letter weekday name, from "mon" to "sun".
 type Weekday string
 
-func (d Weekday) index() int {
-	return slices.Index([]Weekday{"mon", "tue", "wed", "thu", "fri", "sat", "sun"}, d)
+// index is the position in the week starting at Monday, or -1 when unknown.
+// It takes a pointer receiver like UnmarshalText so Weekday has one receiver kind.
+func (d *Weekday) index() int {
+	return slices.Index([]Weekday{"mon", "tue", "wed", "thu", "fri", "sat", "sun"}, *d)
 }
 
 // UnmarshalText accepts a weekday name.
@@ -152,7 +154,10 @@ type Calendar struct {
 
 func dateNumber(s string) (int64, bool) {
 	t, err := time.Parse(time.DateOnly, s)
-	return t.Unix() / daySeconds, err == nil && t.Year() > 0 && t.Format(time.DateOnly) == s
+	if err != nil {
+		return 0, false
+	}
+	return t.Unix() / daySeconds, t.Year() > 0 && t.Format(time.DateOnly) == s
 }
 
 // Compile validates the complete schedule and takes a snapshot of it.

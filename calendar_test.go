@@ -17,6 +17,7 @@ const (
 	onePM      = "13:00"
 	noon       = "12:00"
 	monday     = "mon"
+	sunday     = "sun"
 	midnight   = "00:00"
 	endOfDay   = "24:00"
 	leapDate   = "2024-02-29"
@@ -80,7 +81,7 @@ func TestDateRangeAndReplacements(t *testing.T) {
 
 func TestDSTWindows(t *testing.T) {
 	weekly := func(from, to string) Schedule {
-		return Schedule{Weekly: []TimeWindow{{Days: []Weekday{"sun"}, From: from, To: to}}}
+		return Schedule{Weekly: []TimeWindow{{Days: []Weekday{sunday}, From: from, To: to}}}
 	}
 	ny := zone(t, newYork)
 	cuts(t, calendar(t, weekly("01:30", "01:45"), ny), "2026-11-01T05:00:00Z", "2026-11-01T05:30:00Z", "2026-11-01T05:45:00Z", "2026-11-01T06:30:00Z", "2026-11-01T06:45:00Z")
@@ -93,7 +94,7 @@ func TestDSTWindows(t *testing.T) {
 
 func TestConfigurationErrors(t *testing.T) {
 	s := Schedule{Dates: &CalendarDates{"2024-02-30", leapDate}, Weekly: []TimeWindow{{From: "+1:00", To: endOfDay}, {Days: []Weekday{monday, monday}, From: midnight, To: endOfDay}},
-		Exceptions: []DateException{{Date: leapDate}, {Date: leapDate, Windows: []TimeWindow{{Days: []Weekday{"sun"}, From: tenPM, To: "06:00"}}}}}
+		Exceptions: []DateException{{Date: leapDate}, {Date: leapDate, Windows: []TimeWindow{{Days: []Weekday{sunday}, From: tenPM, To: "06:00"}}}}}
 	c, err := Compile(s, nil)
 	fields, ok := errors.AsType[Errors](err)
 	if !ok || c.Contains(time.Time{}) {
@@ -114,17 +115,17 @@ func TestConfigurationErrors(t *testing.T) {
 		t.Fatal("inverted range")
 	}
 	for _, s := range []string{"2:03", "+1:00", "00:-0", "00:60", "24:01", "25:00", "00:0a"} {
-		if _, err := ParseClock(s); !errors.Is(err, ErrInvalid) {
-			t.Fatal(s, err)
+		if _, perr := ParseClock(s); !errors.Is(perr, ErrInvalid) {
+			t.Fatal(s, perr)
 		}
 	}
-	if d, err := ParseClock("24:00"); err != nil || d != 24*time.Hour {
-		t.Fatal(d, err)
+	if d, perr := ParseClock("24:00"); perr != nil || d != 24*time.Hour {
+		t.Fatal(d, perr)
 	}
 	if !errors.Is(err, ErrInvalid) || !strings.HasPrefix(err.Error(), "civilwindow: ") {
 		t.Fatal(err)
 	}
-	b, err := TimeWindow{Days: []Weekday{"tue", "sun"}, From: "09:30", To: "24:00"}.Bounds()
+	b, err := TimeWindow{Days: []Weekday{"tue", sunday}, From: "09:30", To: "24:00"}.Bounds()
 	if err != nil || b != (WindowBounds{Days: 1<<1 | 1<<6, From: 9*time.Hour + 30*time.Minute, To: 24 * time.Hour}) {
 		t.Fatal(b, err)
 	}
@@ -134,8 +135,11 @@ func TestConfigurationErrors(t *testing.T) {
 		t.Fatal(err)
 	}
 	var d Weekday
-	if d.UnmarshalText([]byte(monday)) != nil || d.UnmarshalText([]byte("bad")) == nil || d != monday {
-		t.Fatal(d)
+	if err := d.UnmarshalText([]byte(monday)); err != nil || d != monday {
+		t.Fatal(d, err)
+	}
+	if err := d.UnmarshalText([]byte("bad")); err == nil || d != monday {
+		t.Fatal(d, err)
 	}
 }
 
