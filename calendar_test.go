@@ -11,6 +11,7 @@ import (
 )
 
 const (
+	apia       = "Pacific/Apia"
 	tenPM      = "22:00"
 	newYork    = "America/New_York"
 	twoFifteen = "02:15"
@@ -23,20 +24,20 @@ const (
 	leapDate   = "2024-02-29"
 )
 
-func stamp(t *testing.T, s string) time.Time {
-	t.Helper()
+func stamp(tb testing.TB, s string) time.Time {
+	tb.Helper()
 	at, err := time.Parse(time.RFC3339, s)
 	if err != nil {
-		t.Fatal(err)
+		tb.Fatal(err)
 	}
 	return at
 }
 
-func zone(t *testing.T, s string) *time.Location {
-	t.Helper()
+func zone(tb testing.TB, s string) *time.Location {
+	tb.Helper()
 	loc, err := time.LoadLocation(s)
 	if err != nil {
-		t.Fatal(err)
+		tb.Fatal(err)
 	}
 	return loc
 }
@@ -223,7 +224,7 @@ func TestRepeatedMidnight(t *testing.T) {
 // falls on a UTC minute.
 func TestBoundaryAgainstMinuteScan(t *testing.T) {
 	for _, tc := range []struct{ name, zone, start, date string }{
-		{"date line", "Pacific/Apia", "2011-12-29T00:00:00Z", "2011-12-30"},
+		{"date line", apia, "2011-12-29T00:00:00Z", "2011-12-30"},
 		{"half hour", "Australia/Lord_Howe", "2024-04-05T12:00:00Z", "2024-04-07"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

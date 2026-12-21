@@ -23,7 +23,7 @@ func TestPeriods(t *testing.T) {
 		{"two months", Cycle{Month, "2025-10-31 11:20", 2}, utcName, "2026-03-01T01:00:00Z", "2026-02-28T11:20:00Z", "2026-04-30T11:20:00Z"},
 		{"gap", Cycle{Day, "2026-03-07 02:30", 1}, newYork, "2026-03-08T07:00:00Z", "2026-03-08T07:00:00Z", "2026-03-09T06:30:00Z"},
 		{"fold", Cycle{Day, "2026-10-31 01:30", 1}, newYork, "2026-11-01T06:15:00Z", "2026-11-01T05:30:00Z", "2026-11-02T06:30:00Z"},
-		{"skipped date", Cycle{}, "Pacific/Apia", "2011-12-30T10:00:00Z", "2011-12-30T10:00:00Z", "2011-12-31T10:00:00Z"},
+		{"skipped date", Cycle{}, apia, "2011-12-30T10:00:00Z", "2011-12-30T10:00:00Z", "2011-12-31T10:00:00Z"},
 		{"missing midnight", Cycle{}, "America/Sao_Paulo", "2018-11-04T07:00:00Z", "2018-11-04T03:00:00Z", "2018-11-05T02:00:00Z"},
 		{"first year", Cycle{Day, "0001-01-01 00:00", 2}, utcName, "0001-01-02T03:00:00Z", "0001-01-01T00:00:00Z", "0001-01-03T00:00:00Z"},
 	} {
@@ -116,5 +116,13 @@ func TestCivilDay(t *testing.T) {
 	fixed := time.FixedZone("custom", int(3*daySeconds))
 	if got := ResolveMinute(wall, fixed); got.Hour() != 12 || got.Day() != 1 || got.Second() != 0 {
 		t.Fatal(got)
+	}
+}
+
+func TestAddDaysBeyondInt32DayField(t *testing.T) {
+	start := time.Date(2026, time.December, 31, 0, 0, 0, 0, time.UTC)
+	want := start.Unix() + int64(math.MaxInt32)*daySeconds
+	if got := AddDays(start, math.MaxInt32); got.Unix() != want {
+		t.Fatalf("got %s (Unix %d), want Unix %d", got, got.Unix(), want)
 	}
 }

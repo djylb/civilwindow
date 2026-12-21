@@ -108,5 +108,7 @@ func CivilDay(year int, month time.Month, date int, loc *time.Location) time.Tim
 // date, in t's location.
 func AddDays(t time.Time, days int) time.Time {
 	y, m, d := t.Date()
-	return CivilDay(y, m, d+days, t.Location())
+	wall := time.Date(y, m, d, 0, 0, 0, 0, time.UTC)
+	wall = time.Unix(wall.Unix()+int64(days)*daySeconds, 0).UTC()
+	return ResolveMinute(wall, t.Location())
 }
