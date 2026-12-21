@@ -42,11 +42,11 @@ func zone(tb testing.TB, s string) *time.Location {
 	return loc
 }
 
-func calendar(t *testing.T, s Schedule, loc *time.Location) Calendar {
-	t.Helper()
+func calendar(tb testing.TB, s Schedule, loc *time.Location) Calendar {
+	tb.Helper()
 	c, err := Compile(s, loc)
 	if err != nil {
-		t.Fatal(err)
+		tb.Fatal(err)
 	}
 	return c
 }
@@ -88,7 +88,7 @@ func TestDSTWindows(t *testing.T) {
 	cuts(t, calendar(t, weekly("01:30", "01:45"), ny), "2026-11-01T05:00:00Z", "2026-11-01T05:30:00Z", "2026-11-01T05:45:00Z", "2026-11-01T06:30:00Z", "2026-11-01T06:45:00Z")
 	cuts(t, calendar(t, weekly(twoFifteen, "02:45"), ny), "2026-03-01T07:45:00Z", "2026-03-15T06:15:00Z")
 	cuts(t, calendar(t, weekly(twoFifteen, "04:00"), ny), "2026-03-08T06:59:59Z", "2026-03-08T07:00:00Z", "2026-03-08T08:00:00Z")
-	cuts(t, calendar(t, weekly("01:40", "01:50"), zone(t, "Australia/Lord_Howe")), "2024-04-06T14:00:00Z", "2024-04-06T14:40:00Z", "2024-04-06T14:50:00Z", "2024-04-06T15:10:00Z")
+	cuts(t, calendar(t, weekly("01:40", "01:50"), zone(t, lordHowe)), "2024-04-06T14:00:00Z", "2024-04-06T14:40:00Z", "2024-04-06T14:50:00Z", "2024-04-06T15:10:00Z")
 	// Historical IANA offsets can include seconds.
 	cuts(t, calendar(t, Schedule{Weekly: []TimeWindow{{From: "09:00", To: "10:00"}}}, zone(t, "Asia/Kathmandu")), "1900-01-01T00:00:00Z", "1900-01-01T03:18:44Z")
 }
@@ -225,7 +225,7 @@ func TestRepeatedMidnight(t *testing.T) {
 func TestBoundaryAgainstMinuteScan(t *testing.T) {
 	for _, tc := range []struct{ name, zone, start, date string }{
 		{"date line", apia, "2011-12-29T00:00:00Z", "2011-12-30"},
-		{"half hour", "Australia/Lord_Howe", "2024-04-05T12:00:00Z", "2024-04-07"},
+		{"half hour", lordHowe, "2024-04-05T12:00:00Z", "2024-04-07"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			loc := zone(t, tc.zone)
@@ -240,24 +240,39 @@ func TestBoundaryAgainstMinuteScan(t *testing.T) {
 				return m >= 20 && m < 135 || m >= 1390
 			}
 			start := stamp(t, tc.start)
-			cursor := start
-			end := start.Add(3 * day)
-			for at := start.Add(time.Minute); at.Before(end); at = at.Add(time.Minute) {
-				if c.Contains(at) != allowed(at) {
-					t.Fatal(at)
-				}
-				if allowed(at) == allowed(cursor) {
-					continue
-				}
-				if got, ok := c.NextBoundary(cursor); !ok || !got.Equal(at) {
-					t.Fatalf("after %s got %s, want %s", cursor, got, at)
-				}
-				cursor = at
-			}
-			if got, ok := c.NextBoundary(cursor); ok && got.Before(end) {
-				t.Fatalf("extra cut %s", got)
-			}
+			checkMinuteScan(t, c, start, allowed)
 		})
+	}
+}
+
+// Each transition in these fixtures lies on a UTC minute. TestDSTWindows
+// covers historical offsets that include seconds.
+func checkMinuteScan(t *testing.T, c Calendar, start time.Time, allowed func(time.Time) bool) {
+	t.Helper()
+	cursor, active := start, allowed(start)
+	if c.Contains(start) != active {
+		t.Fatalf("wrong initial membership at %s", start)
+	}
+	end := start.Add(3 * day)
+	for at := start.Add(time.Minute); !at.After(end); at = at.Add(time.Minute) {
+		want := allowed(at)
+		if got := c.Contains(at); got != want {
+			t.Fatalf("at %s: contains=%v want=%v", at, got, want)
+		}
+		if want == active {
+			continue
+		}
+		cut, ok := c.NextBoundary(cursor)
+		if !ok || !cut.Equal(at) || cut.Location() != time.UTC {
+			t.Fatalf("after %s got %s, ok=%v, want %s", cursor, cut, ok, at)
+		}
+		if c.Contains(cut.Add(-time.Nanosecond)) != active {
+			t.Fatalf("membership changed before %s", cut)
+		}
+		cursor, active = cut, want
+	}
+	if cut, ok := c.NextBoundary(cursor); ok && !cut.After(end) {
+		t.Fatalf("extra cut %s after %s", cut, cursor)
 	}
 }
 
