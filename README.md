@@ -41,9 +41,11 @@ Both occurrences of a repeated wall minute share membership. Skipped minutes hav
 
 ## Periods
 
-`NewRecurrence(Cycle{Unit: Month, Anchor: "2024-01-31 09:30"}, loc)` defines a monthly period. `Bounds(t)` returns the neighboring UTC instants with `start <= t < end`. Each short month clamps the original day to its last day. March returns to the January anchor day. A skipped anchor resolves to the transition, and a repeated anchor uses its first occurrence.
+`NewRecurrence(Cycle{Unit: Month, Anchor: "2024-01-31 09:30"}, loc)` defines a monthly period. `At(t)` returns the `Period` with `Start <= t < End`, in UTC, and its `Index`, counted from the anchor. Each short month clamps the original day to its last day. March returns to the January anchor day. A skipped anchor resolves to the transition, and a repeated anchor uses its first occurrence.
 
-A zero recurrence represents UTC days. Cycles support `Day`, `Week` and `Month`. The default step is one. An explicit local anchor is required for larger steps. Default anchors are midnight on January 1, 1970 for days and months, and Monday, January 5 for weeks. Periods extend in both directions from the anchor.
+A zero recurrence represents UTC days. Cycles support `Day`, `Week` and `Month`. The default step is one. An explicit local anchor is required for larger steps. Default anchors are midnight on January 1, 1970 for days and months, and Monday, January 5 for weeks. Periods extend in both directions from the anchor, with negative indexes before it. When a zone skips every civil date of a period, that period and its index do not exist.
+
+Time-zone rules change, and new rules can move a boundary that has not passed yet. To keep a period that is already in use, store its `Start`, `End` and `Index` and use the stored values until `End`. The index of a period depends only on the cycle, so it still identifies the period under the new rules. `Cycle` has JSON tags for storing it with the zone name.
 
 `ResolveMinute`, `CivilDay` and `AddDays` use the same transition rules for individual minutes and date boundaries. `MinuteLayout` is the anchor layout, `YYYY-MM-DD HH:MM`.
 

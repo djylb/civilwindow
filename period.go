@@ -18,9 +18,20 @@ const MinuteLayout = "2006-01-02 15:04"
 // Cycle describes an anchored period. Empty Unit means Day and zero Every
 // means one. Multi-unit periods require an explicit Anchor in MinuteLayout.
 type Cycle struct {
-	Unit   Unit
-	Anchor string
-	Every  uint32
+	Unit   Unit   `json:"unit,omitempty"`
+	Anchor string `json:"anchor,omitempty"`
+	Every  uint32 `json:"every,omitempty"`
+}
+
+// Period is one half-open interval [Start, End) of a Recurrence, in UTC.
+type Period struct {
+	Start, End time.Time
+	// Index counts periods from the anchor: the period that starts at the
+	// anchor is 0, earlier ones are negative. It depends on the cycle, not on
+	// the zone's rules, so it identifies a period across zone data updates.
+	// A period whose civil dates were all skipped by the zone does not exist,
+	// and neither does its index.
+	Index int64
 }
 
 // Recurrence is immutable. Its zero value describes UTC calendar days.
@@ -69,9 +80,10 @@ func (r Recurrence) WallAnchor() time.Time {
 	return r.anchor
 }
 
-// Bounds returns the adjacent UTC boundaries [start, end) containing t.
-// Months clamp the original anchor day independently in each month.
-func (r Recurrence) Bounds(t time.Time) (time.Time, time.Time) {
+// At returns the period containing t. The End of a period is the Start of
+// the next one. Months clamp the original anchor day independently in each
+// month.
+func (r Recurrence) At(t time.Time) Period {
 	a := r.WallAnchor()
 	local := t.In(location(r.loc))
 	y, m, d := local.Date()
@@ -103,12 +115,12 @@ func (r Recurrence) Bounds(t time.Time) (time.Time, time.Time) {
 		start = boundary(index)
 	}
 	for {
-		index++
-		end := boundary(index)
+		end := boundary(index + 1)
 		if end.After(t) {
-			return start, end
+			return Period{Start: start, End: end, Index: index}
 		}
 		start = end
+		index++
 	}
 }
 

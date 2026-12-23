@@ -22,16 +22,16 @@ func ExampleCompile() {
 	// Output: false true 2024-01-08T09:00:00Z
 }
 
-func ExampleRecurrence_Bounds() {
+func ExampleRecurrence_At() {
 	r, err := civilwindow.NewRecurrence(civilwindow.Cycle{
 		Unit: civilwindow.Month, Anchor: "2024-01-31 09:30",
 	}, nil)
 	if err != nil {
 		panic(err)
 	}
-	start, end := r.Bounds(time.Date(2024, 3, 1, 0, 0, 0, 0, time.UTC))
-	fmt.Println(start.Format(time.RFC3339), end.Format(time.RFC3339))
-	// Output: 2024-02-29T09:30:00Z 2024-03-31T09:30:00Z
+	p := r.At(time.Date(2024, 3, 1, 0, 0, 0, 0, time.UTC))
+	fmt.Println(p.Index, p.Start.Format(time.RFC3339), p.End.Format(time.RFC3339))
+	// Output: 1 2024-02-29T09:30:00Z 2024-03-31T09:30:00Z
 }
 
 func ExampleNextChange() {

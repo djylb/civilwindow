@@ -27,7 +27,7 @@ func BenchmarkCalendar(b *testing.B) {
 	})
 }
 
-func BenchmarkMonthBounds(b *testing.B) {
+func BenchmarkMonthAt(b *testing.B) {
 	r, err := NewRecurrence(Cycle{Unit: Month, Anchor: "2024-01-31 09:30"}, zone(b, newYork))
 	if err != nil {
 		b.Fatal(err)
@@ -35,8 +35,8 @@ func BenchmarkMonthBounds(b *testing.B) {
 	at := stamp(b, "2026-03-04T12:00:00Z")
 	b.ReportAllocs()
 	for b.Loop() {
-		if from, to := r.Bounds(at); from.After(at) || !to.After(at) {
-			b.Fatalf("invalid period [%s,%s)", from, to)
+		if p := r.At(at); p.Start.After(at) || !p.End.After(at) {
+			b.Fatalf("invalid period %+v", p)
 		}
 	}
 }
