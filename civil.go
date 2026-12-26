@@ -1,4 +1,23 @@
 // Package civilwindow evaluates recurring windows and periods in civil time.
+//
+// Compile turns a Schedule, such as opening hours, into a Calendar that tells
+// whether an instant is inside and when that changes next. NewRecurrence
+// describes periods of days, weeks or months counted from an anchor, such as
+// billing months.
+//
+// # Clock changes
+//
+// Windows are wall-clock times. When clocks go back, both occurrences of a
+// repeated minute are in the same windows; when they go forward, the skipped
+// minutes do not exist and a window that starts in them starts at the
+// transition. A period's anchor resolves as ResolveMinute does.
+//
+// Time-zone rules change, and new rules can move a boundary that has not
+// passed yet. To keep a period that is already in use, store its Start, End
+// and Index and use them until End.
+//
+// Pass a location from time.LoadLocation. Programs for systems without zone
+// files can import time/tzdata.
 package civilwindow
 
 import (

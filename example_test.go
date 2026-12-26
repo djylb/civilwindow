@@ -7,19 +7,26 @@ import (
 	"github.com/djylb/civilwindow"
 )
 
+// A shop in Berlin, closed on Easter Monday. The clocks change on the Sunday
+// before.
 func ExampleCompile() {
-	s := civilwindow.Schedule{
-		Weekly:     []civilwindow.TimeWindow{{Days: []civilwindow.Weekday{"mon"}, From: "09:00", To: "17:00"}},
-		Exceptions: []civilwindow.DateException{{Date: "2024-01-01"}},
-	}
-	c, err := civilwindow.Compile(s, nil)
+	berlin, err := time.LoadLocation("Europe/Berlin")
 	if err != nil {
 		panic(err)
 	}
-	t := time.Date(2024, 1, 1, 12, 0, 0, 0, time.UTC)
-	next, ok := c.NextBoundary(t)
-	fmt.Println(c.Contains(t), ok, next.Format(time.RFC3339))
-	// Output: false true 2024-01-08T09:00:00Z
+	hours, err := civilwindow.Compile(civilwindow.Schedule{
+		Weekly: []civilwindow.TimeWindow{
+			{Days: []civilwindow.Weekday{"mon", "tue", "wed", "thu", "fri"}, From: "09:00", To: "17:00"},
+		},
+		Exceptions: []civilwindow.DateException{{Date: "2024-04-01"}},
+	}, berlin)
+	if err != nil {
+		panic(err)
+	}
+	friday := time.Date(2024, 3, 29, 18, 0, 0, 0, berlin)
+	next, ok := hours.NextBoundary(friday)
+	fmt.Println(hours.Contains(friday), ok, next.In(berlin))
+	// Output: false true 2024-04-02 09:00:00 +0200 CEST
 }
 
 func ExampleRecurrence_At() {

@@ -1,52 +1,84 @@
 # civilwindow
 
-Evaluate opening hours and billing periods in a chosen time zone. The package uses only the Go standard library.
+**Answer "are we open now?", "when does that change?" and "which billing month is
+this?" in any time zone, with clock changes handled.**
 
-```go
-package main
+Use it when your program has
 
-import (
-    "fmt"
-    "time"
+- opening hours or access times, such as weekdays from 09:00 to 17:00 in Berlin,
+  closed on holidays;
+- something to switch at the next opening or closing, and needs the instant for
+  a timer;
+- billing or quota periods that start on a given day, such as the 31st of each
+  month at 09:30.
 
-    "github.com/djylb/civilwindow"
-)
+It is not a job scheduler: it runs nothing and starts no timers, it only computes
+instants. It does not read cron expressions or calendar files, and it knows no
+holidays; you list them. For fixed UTC hours, a comparison of two `time.Time`
+values is enough.
 
-func main() {
-    plan, err := civilwindow.Compile(civilwindow.Schedule{
-        Weekly: []civilwindow.TimeWindow{
-            {Days: []civilwindow.Weekday{"mon", "fri"}, From: "09:00", To: "17:00"},
-        },
-        Exceptions: []civilwindow.DateException{{Date: "2024-01-01"}},
-    }, time.UTC)
-    if err != nil {
-        panic(err)
-    }
-    at := time.Date(2024, 1, 1, 12, 0, 0, 0, time.UTC)
-    next, ok := plan.NextBoundary(at)
-    fmt.Println(plan.Contains(at), ok, next.Format(time.RFC3339))
-    // false true 2024-01-05T09:00:00Z
-}
+What it takes care of:
+
+- A day with 23 or 25 hours. Windows are wall-clock times, so 09:00 stays 09:00.
+- Minutes that occur twice when clocks go back, and those that are skipped when
+  they go forward.
+- Short months. A period anchored on the 31st starts on the last day of February
+  and on the 31st again in March.
+- Finding the next real change across adjoining windows and exceptions.
+
+```sh
+go get github.com/djylb/civilwindow
 ```
 
-## Schedules
+Requires Go 1.27 and nothing but the standard library.
 
-`Compile` takes a snapshot. Queries run synchronously. Readers can share a compiled calendar across goroutines, and the caller can edit the original schedule after compilation. A zero calendar is closed. A nil location selects UTC. Pass a location from `time.LoadLocation`, `time.LoadLocationFromTZData`, or `time.FixedZone` to choose the rules. Applications on systems without zone files can import `time/tzdata`. Use `Calendar.In` to evaluate the same plan in another zone.
+## Opening hours
 
-Windows form a union. Times use exactly `HH:MM`, start inclusive and end exclusive. An empty weekday list applies every day. Use two windows for an overnight shift, ending the first at `24:00` and starting the second at `00:00` on the following weekday. Optional inclusive date bounds apply to the entire schedule. Each exception replaces one civil day, and an empty replacement closes it.
+```go
+hours, err := civilwindow.Compile(civilwindow.Schedule{
+	Weekly: []civilwindow.TimeWindow{
+		{Days: []civilwindow.Weekday{"mon", "tue", "wed", "thu", "fri"}, From: "09:00", To: "17:00"},
+	},
+	Exceptions: []civilwindow.DateException{{Date: "2024-04-01"}},
+}, berlin)
+if err != nil {
+	panic(err)
+}
+friday := time.Date(2024, 3, 29, 18, 0, 0, 0, berlin)
+next, ok := hours.NextBoundary(friday)
+fmt.Println(hours.Contains(friday), ok, next.In(berlin))
+// Output: false true 2024-04-02 09:00:00 +0200 CEST
+```
 
-Both occurrences of a repeated wall minute share membership. Skipped minutes have no corresponding instant. `NextBoundary` returns the first actual change strictly after the query, in UTC, with a boolean indicating whether a change exists. `NextCandidate` also visits potential cuts such as offset changes, for callers that merge several cut sources cheaply. `NextChange(at, ChangeQuery{...})` searches several calendars and explicit instants using a caller-supplied `Changed` predicate for a combined state. Set `ChangeQuery.Through` as a search horizon for custom future time-zone rules.
+An exception replaces its whole day; one without windows closes it.
 
-`ParseClock` parses one `HH:MM` value into its offset from midnight. `TimeWindow.Bounds` validates a single window and returns its weekday set and interval as `time.Duration` offsets.
+## Billing periods
 
-## Periods
+```go
+r, err := civilwindow.NewRecurrence(civilwindow.Cycle{
+	Unit: civilwindow.Month, Anchor: "2024-01-31 09:30",
+}, nil)
+if err != nil {
+	panic(err)
+}
+p := r.At(time.Date(2024, 3, 1, 0, 0, 0, 0, time.UTC))
+fmt.Println(p.Index, p.Start.Format(time.RFC3339), p.End.Format(time.RFC3339))
+// Output: 1 2024-02-29T09:30:00Z 2024-03-31T09:30:00Z
+```
 
-`NewRecurrence(Cycle{Unit: Month, Anchor: "2024-01-31 09:30"}, loc)` defines a monthly period. `At(t)` returns the `Period` with `Start <= t < End`, in UTC, and its `Index`, counted from the anchor. Each short month clamps the original day to its last day. March returns to the January anchor day. A skipped anchor resolves to the transition, and a repeated anchor uses its first occurrence.
+## Good to know
 
-A zero recurrence represents UTC days. Cycles support `Day`, `Week` and `Month`. The default step is one. An explicit local anchor is required for larger steps. Default anchors are midnight on January 1, 1970 for days and months, and Monday, January 5 for weeks. Periods extend in both directions from the anchor, with negative indexes before it. When a zone skips every civil date of a period, that period and its index do not exist.
+- Write a night shift as two windows: one to `24:00`, one from `00:00` on the
+  next day.
+- A window without weekdays applies every day. A nil location means UTC.
+- Zone rules change. For a period already in use, store its `Start`, `End` and
+  `Index` and keep to them until it ends.
+- Import `time/tzdata` if the program runs where no zone files are installed.
+- A compiled calendar can be shared between goroutines.
 
-Time-zone rules change, and new rules can move a boundary that has not passed yet. To keep a period that is already in use, store its `Start`, `End` and `Index` and use the stored values until `End`. The index of a period depends only on the cycle, so it still identifies the period under the new rules. `Cycle` has JSON tags for storing it with the zone name.
+See the [API reference](https://pkg.go.dev/github.com/djylb/civilwindow) for the
+rest.
 
-`ResolveMinute`, `CivilDay` and `AddDays` use the same transition rules for individual minutes and date boundaries. `MinuteLayout` is the anchor layout, `YYYY-MM-DD HH:MM`.
+## License
 
-Every configuration error matches `errors.Is(err, civilwindow.ErrInvalid)`. `Compile` and `NewRecurrence` return `civilwindow.Errors`, available via `errors.AsType[civilwindow.Errors](err)`; each `FieldError` gives a field path and a diagnostic message.
+[Apache-2.0](LICENSE)
